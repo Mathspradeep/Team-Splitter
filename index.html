@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Team Assigner (Final Version)</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* --- General Styling --- */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+
+        /* --- Main Layout & Header --- */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 1rem;
+        }
+
+        header h1 {
+            color: #1e3a8a; /* Dark Blue */
+            margin: 0;
+        }
+
+        /* --- Controls Section --- */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: flex-end; /* Align items to the bottom */
+            justify-content: center;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .student-controls {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: #555;
+        }
+        
+        #student-select, #mobile-input {
+            min-width: 250px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 1rem;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            height: 45px; /* Match input height */
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        .btn-assign { background-color: #2563eb; color: white; }
+        .btn-new-team { background-color: #059669; color: white; }
+        .btn-pdf { background-color: #db2777; color: white; }
+        .btn-add-student { background-color: #64748b; color: white; } /* New Button Style */
+
+
+        /* --- Teams Display --- */
+        #teams-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+        }
+
+        .team-card {
+            background-color: #fff;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            padding: 15px;
+            transition: border-color 0.3s, box-shadow 0.3s;
+            cursor: pointer;
+        }
+        
+        .team-card.selected { border-color: #2563eb; box-shadow: 0 0 15px rgba(37, 99, 235, 0.4); }
+        .team-card.full { background-color: #f1f5f9; opacity: 0.7; }
+
+        .team-card h3 {
+            margin-top: 0;
+            color: #1e3a8a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .team-card .status { font-size: 0.8rem; font-weight: 700; padding: 4px 8px; border-radius: 12px; }
+        .status.available { background-color: #dcfce7; color: #166534; }
+        .status.full { background-color: #fee2e2; color: #991b1b; }
+
+        .team-card ul { list-style-type: none; padding-left: 0; margin-bottom: 0; }
+        .team-card li { padding: 8px; border-bottom: 1px solid #eee; line-height: 1.4; }
+        .team-card li:last-child { border-bottom: none; }
+        .team-card li strong { color: #333; }
+        .team-card li small { color: #666; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>🧑‍🎓 Student Team Assigner 🏆</h1>
+        </header>
+
+        <section class="controls">
+            <div class="student-controls">
+                <div class="control-group">
+                    <label for="student-select">1. Select or Add Student:</label>
+                    <select id="student-select">
+                        <option value="">-- No Students Left --</option>
+                    </select>
+                </div>
+                <button id="add-student-btn" class="btn-add-student" title="Add a student not in the list">+</button>
+            </div>
+            
+            <div class="control-group">
+                <label for="mobile-input">2. Enter Mobile Number:</label>
+                <input type="tel" id="mobile-input" placeholder="10-digit number" maxlength="10">
+            </div>
+
+            <button id="assign-btn" class="btn-assign">3. Assign to Team</button>
+            <button id="new-team-btn" class="btn-new-team">Create New Team</button>
+            <button id="pdf-btn" class="btn-pdf">Generate PDF Report</button>
+        </section>
+
+        <main id="teams-container">
+            </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DATA ---
+            const TEAM_SIZE = 7;
+            const students = [
+                "AAKASH KUMAR P", "AARTHY M J", "ABARNA SREE M", "ABISHEK M", "AISHWARYA B",
+                "AKSHA JAICEE S", "ANBEL PRINCE", "ANGELIN SWEETY P", "ANUSIYA M", "ARUNA S",
+                "ASWIN R", "BABY SUJITHA D", "BAVANASRI S", "BHAGYALAKSHMI S", "BHAVANA SRI T R",
+                "BOOPATHI C", "BOOVIKA R", "BOOVISH R", "CHRISTY S", "CIBI P", "DARSINI V",
+                "DHARMA R", "DHARSHANA K", "DHARSHIKA S", "DHARSHINI C", "DHARSHINI R S",
+                "DHARSHINI T", "DARSHINI S D", "DHILIP KUMAR M", "DHIVYA K", "DHIVYESH S",
+                "FEMINA M S", "GAYATHRI P", "HARINI S", "HARSHA VARDHAN S", "HRITHIK A",
+                "INDHU K", "INDHUMATHI M", "JUMAANA J", "KALAIVANI V", "KALPANA R",
+                "KANCHANA T S", "KANISHKA S", "KANISHKAR G", "KARTHIKEYAN P", "KAVIN KUMAR V",
+                "KEERTHANA K", "KEERTHIGA V", "KISHORE K", "KOKILA M", "LALITH ADITHYA M",
+                "LATHIKA P", "LOGA S A S", "LOGITHA NAGARATHINAM B", "LOKESHWARAN B",
+                "M SRI HARI", "MADHUMITHA M", "MENAKA V", "MITRA S", "MOBISHA T",
+                "MOHAMED MUBARISH M", "MOHAN PRASA D", "MOHANAVEL N"
+            ];
+            
+            let teams = {};
+            let selectedTeamId = null;
+
+            // --- DOM ELEMENTS ---
+            const studentSelect = document.getElementById('student-select');
+            const mobileInput = document.getElementById('mobile-input');
+            const addStudentBtn = document.getElementById('add-student-btn'); // New button
+            const assignBtn = document.getElementById('assign-btn');
+            const newTeamBtn = document.getElementById('new-team-btn');
+            const pdfBtn = document.getElementById('pdf-btn');
+            const teamsContainer = document.getElementById('teams-container');
+
+            // --- FUNCTIONS ---
+            const populateStudentsDropdown = () => {
+                students.sort(); // Keep the list alphabetized
+                studentSelect.innerHTML = '';
+                if (students.length === 0) {
+                    studentSelect.innerHTML = '<option value="">-- All Assigned --</option>';
+                    return;
+                }
+                students.forEach(studentName => {
+                    const option = document.createElement('option');
+                    option.value = studentName;
+                    option.textContent = studentName;
+                    studentSelect.appendChild(option);
+                });
+            };
+
+            const renderTeams = () => {
+                teamsContainer.innerHTML = '';
+                Object.keys(teams).sort((a,b) => a - b).forEach(teamId => {
+                    const team = teams[teamId];
+                    const isFull = team.length >= TEAM_SIZE;
+                    const card = document.createElement('div');
+                    card.className = 'team-card';
+                    card.dataset.teamId = teamId;
+
+                    if (isFull) card.classList.add('full');
+                    if (parseInt(teamId) === selectedTeamId) card.classList.add('selected');
+                    
+                    const statusClass = isFull ? 'full' : 'available';
+                    const statusText = isFull ? 'FULL' : 'AVAILABLE';
+
+                    let membersHtml = team.map(member => 
+                        `<li>
+                            <strong>${member.name}</strong><br>
+                            <small>Mobile: ${member.mobile}</small>
+                        </li>`
+                    ).join('');
+
+                    if (team.length === 0) membersHtml = '<li>No members yet.</li>';
+
+                    card.innerHTML = `
+                        <h3>
+                            Team ${teamId}
+                            <span class="status ${statusClass}">${team.length}/${TEAM_SIZE} ${statusText}</span>
+                        </h3>
+                        <ul>${membersHtml}</ul>`;
+                    teamsContainer.appendChild(card);
+                });
+            };
+
+            const createNewTeam = () => {
+                const newTeamId = Object.keys(teams).length + 1;
+                teams[newTeamId] = [];
+                selectedTeamId = newTeamId;
+                renderTeams();
+            };
+            
+            const addNewStudent = () => {
+                const newName = prompt("Please enter the new student's full name:");
+                if (!newName || newName.trim() === '') {
+                    return; 
+                }
+                const trimmedName = newName.trim().toUpperCase();
+                
+                if (students.find(s => s.toUpperCase() === trimmedName)) {
+                    alert(`"${trimmedName}" is already in the list.`);
+                    studentSelect.value = students.find(s => s.toUpperCase() === trimmedName);
+                    return;
+                }
+                
+                students.push(trimmedName);
+                populateStudentsDropdown();
+                studentSelect.value = trimmedName; // Auto-select the new student
+                alert(`"${trimmedName}" has been added to the list and selected.`);
+            };
+
+            const assignStudent = () => {
+                const selectedStudentName = studentSelect.value;
+                const mobileNumber = mobileInput.value.trim();
+
+                if (!selectedStudentName) {
+                    alert('No student selected or all students have been assigned.');
+                    return;
+                }
+                if (!/^\d{10}$/.test(mobileNumber)) {
+                    alert('Please enter a valid 10-digit mobile number.');
+                    return;
+                }
+                if (selectedTeamId === null) {
+                    alert('Please select a team first by clicking on it.');
+                    return;
+                }
+                if (teams[selectedTeamId].length >= TEAM_SIZE) {
+                    alert(`Team ${selectedTeamId} is full. Please choose another team.`);
+                    return;
+                }
+
+                const studentObject = { name: selectedStudentName, mobile: mobileNumber };
+                teams[selectedTeamId].push(studentObject);
+
+                const studentIndex = students.indexOf(selectedStudentName);
+                if (studentIndex > -1) {
+                    students.splice(studentIndex, 1);
+                }
+                
+                mobileInput.value = '';
+                populateStudentsDropdown();
+                renderTeams();
+            };
+            
+            const generatePDF = () => {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(20);
+                doc.text("Final Team Assignments", 105, 20, null, null, "center");
+
+                doc.setFontSize(12);
+                doc.setFont("helvetica", "normal");
+                const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+                doc.text(`Generated on: ${today}`, 105, 28, null, null, "center");
+
+                let yPosition = 45;
+
+                Object.keys(teams).sort((a, b) => a - b).forEach(teamId => {
+                    if (yPosition > 270) { doc.addPage(); yPosition = 20; }
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(14);
+                    doc.text(`--- Team ${teamId} ---`, 14, yPosition);
+                    yPosition += 10;
+
+                    doc.setFont("helvetica", "normal");
+                    doc.setFontSize(11);
+                    const members = teams[teamId];
+                    if (members.length === 0) {
+                        doc.text("  (This team is empty)", 14, yPosition);
+                        yPosition += 7;
+                    } else {
+                        members.forEach((member, index) => {
+                             if (yPosition > 280) { doc.addPage(); yPosition = 20; }
+                            const memberText = `${index + 1}. ${member.name} (Mobile: ${member.mobile})`;
+                            doc.text(memberText, 18, yPosition);
+                            yPosition += 7;
+                        });
+                    }
+                    yPosition += 5;
+                });
+
+                const timestamp = new Date().toISOString().replace(/:/g, '-').slice(0, 19);
+                doc.save(`Team_Assignments_${timestamp}.pdf`);
+            };
+
+            // --- EVENT LISTENERS ---
+            addStudentBtn.addEventListener('click', addNewStudent);
+            assignBtn.addEventListener('click', assignStudent);
+            newTeamBtn.addEventListener('click', createNewTeam);
+            pdfBtn.addEventListener('click', generatePDF);
+
+            teamsContainer.addEventListener('click', (e) => {
+                const card = e.target.closest('.team-card');
+                if (card) {
+                    selectedTeamId = parseInt(card.dataset.teamId);
+                    renderTeams();
+                }
+            });
+
+            // --- INITIALIZATION ---
+            populateStudentsDropdown();
+            createNewTeam();
+        });
+    </script>
+</body>
+</html>
